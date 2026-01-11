@@ -1,0 +1,74 @@
+version: '3.5'
+
+services:
+  # -------------------------------------------------------------
+  # PostgreSQL: Stores our Crawler Metadata (Jobs, Pages)
+  # -------------------------------------------------------------
+  postgres:
+    image: postgres:18-alpine
+    container_name: crawler_postgres
+    environment:
+      POSTGRES_USER: crawler_user
+      POSTGRES_PASSWORD: crawler_password
+      POSTGRES_DB: crawler_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - crawler-network
+
+  # -------------------------------------------------------------
+  # Temporal Server: Orchestration Engine
+  # Using the 'auto-setup' image for ease of use.
+  # -------------------------------------------------------------
+  temporal:
+    image: temporalio/auto-setup:latest
+    container_name: crawler_temporal
+    environment:
+      - DB=postgres12
+      - DB_PORT=5432
+      - POSTGRES_USER=temporal
+      - POSTGRES_PWD=temporal
+      - POSTGRES_SEEDS=temporal-db
+    ports:
+      - "7233:7233" # gRPC
+      - "8233:8233" # UI
+    depends_on:
+      - temporal-db
+    networks:
+      - crawler-network
+
+  # Temporal needs its own DB (separate from our app DB for isolation)
+  temporal-db:
+    image: postgres:18-alpine
+    container_name: temporal_postgres
+    environment:
+      - POSTGRES_USER=temporal
+      - POSTGRES_PASSWORD=temporal
+    networks:
+      - crawler-network
+
+  # -------------------------------------------------------------
+  # Temporal UI: Dashboard to view workflows
+  # -------------------------------------------------------------
+  temporal-ui:
+    image: temporalio/ui:latest
+    container_name: crawler_temporal_ui
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://localhost:3000
+    ports:
+      - "8080:8080"
+    depends_on:
+      - temporal
+    networks:
+      - crawler-network
+
+volumes:
+  postgres_data:
+  temporal_postgres_data:
+
+networks:
+  crawler-network:
+    driver: bridge
