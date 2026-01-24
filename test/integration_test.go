@@ -78,7 +78,7 @@ func TestAdapters(t *testing.T) {
 		CreatedAt: time.Now(),
 	}
 
-	if err := pgAdapter.SaveJob(ctx, job); err != nil {
+	if err = pgAdapter.SaveJob(ctx, job); err != nil {
 		t.Fatalf("DB SaveJob failed: %v", err)
 	}
 
@@ -113,7 +113,7 @@ func TestAdapters(t *testing.T) {
 		CrawledAt:   time.Now(),
 	}
 
-	if err := pgAdapter.SavePage(ctx, page); err != nil {
+	if err = pgAdapter.SavePage(ctx, page); err != nil {
 		t.Fatalf("DB SavePage failed: %v", err)
 	}
 

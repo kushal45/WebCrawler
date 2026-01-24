@@ -97,7 +97,11 @@ func (rc *RobotsCache) getRobotsData(ctx context.Context, robotsURL string) (*ro
 
 	if resp.StatusCode == 404 || resp.StatusCode == 410 {
 		// No robots.txt = allow all (create empty robots.txt)
-		emptyRobots, _ := robotstxt.FromString("")
+		emptyRobots, err := robotstxt.FromString("")
+		if err != nil {
+			// This should never happen for an empty string, but handle it anyway
+			return nil, fmt.Errorf("failed to create empty robots.txt: %w", err)
+		}
 		rc.cache[robotsURL] = &robotsCacheEntry{
 			data:      emptyRobots,
 			fetchedAt: time.Now(),

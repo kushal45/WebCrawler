@@ -48,14 +48,14 @@ func main() {
 
 	// Warm up database connection pool
 	ctx := context.Background()
-	if err := pgAdapter.Ping(ctx); err != nil {
+	if err = pgAdapter.Ping(ctx); err != nil {
 		log.Printf("Warning: Database warmup ping failed: %v", err)
 	} else {
 		log.Println("Database connection pool warmed up successfully")
 	}
 
 	// Ensure schema exists (In production, use separate migration tool)
-	if err := pgAdapter.EnsureSchema("migrations/001_initial_schema.sql"); err != nil {
+	if err = pgAdapter.EnsureSchema("migrations/001_initial_schema.sql"); err != nil {
 		log.Println("Warning: Failed to ensure schema (might be running from wrong dir):", err)
 		// We don't fatal here to allow flexibility, but usually validation is good.
 	}

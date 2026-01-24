@@ -45,10 +45,8 @@ func (a *Activities) Fetch(ctx context.Context, input FetchInput) (*FetchOutput,
 		allowed, err := a.RobotsCache.CheckAllowed(ctx, input.URL, userAgent)
 		// Permissive error handling: on robots.txt fetch/parse errors, we allow crawling
 		// This aligns with RFC 9309 which recommends treating fetch errors permissively
-		if err != nil {
-			// Log for monitoring but don't block the crawl
-			// In production, this should be sent to metrics/monitoring system
-		}
+		// The err is intentionally ignored here as CheckAllowed returns true on error
+		_ = err // Explicitly acknowledge we're ignoring this error
 		if !allowed {
 			return nil, temporal.NewNonRetryableApplicationError(
 				fmt.Sprintf("URL disallowed by robots.txt: %s", input.URL),

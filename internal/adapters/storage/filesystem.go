@@ -75,9 +75,9 @@ func (fs *FileSystemAdapter) Get(ctx context.Context, path string) ([]byte, erro
 	// Check if file is gzipped
 	if strings.HasSuffix(path, ".gz") {
 		// Decompress
-		gzipReader, err := gzip.NewReader(file)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create gzip reader for %s: %w", fullPath, err)
+		gzipReader, gzipErr := gzip.NewReader(file)
+		if gzipErr != nil {
+			return nil, fmt.Errorf("failed to create gzip reader for %s: %w", fullPath, gzipErr)
 		}
 		defer gzipReader.Close()
 
