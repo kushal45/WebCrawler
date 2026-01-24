@@ -32,6 +32,11 @@ func (s *WorkflowTestSuite) AfterTest(suiteName, testName string) {
 
 // TestWorkflowEndToEnd runs the CrawlWorkflow with REAL Adapters (Integration Check).
 func (s *WorkflowTestSuite) TestWorkflowEndToEnd() {
+	// Skip this test in CI environment - requires Docker PostgreSQL
+	if os.Getenv("CI") != "" {
+		s.T().Skip("Skipping integration test in CI - requires Docker PostgreSQL")
+	}
+
 	// 1. Setup Real Adapters (connecting to Docker)
 	dsn := "postgres://crawler_user:crawler_password@localhost:5432/crawler_db?sslmode=disable"
 	pgAdapter, err := db.NewPostgresAdapter(dsn)
@@ -57,6 +62,7 @@ func (s *WorkflowTestSuite) TestWorkflowEndToEnd() {
 	s.env.RegisterActivity(a.Persist)
 	s.env.RegisterActivity(a.RegisterJob)
 	s.env.RegisterActivity(a.CheckVisited)
+	s.env.RegisterActivity(a.UpdateJobStatus) // CRITICAL: Must register this activity!
 
 	// 4. Create Job Input
 	job := &model.CrawlJob{
