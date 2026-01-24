@@ -95,6 +95,10 @@ jobs:
   security:
     name: Security Scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write  # Required to upload SARIF results
+      actions: read           # Required by CodeQL action
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -111,7 +115,7 @@ jobs:
           args: '-no-fail -fmt sarif -out gosec-results.sarif ./...'
 
       - name: Upload SARIF file
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4  # Updated from v3 to avoid deprecation
         with:
           sarif_file: gosec-results.sarif
 
