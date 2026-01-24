@@ -1,0 +1,151 @@
+name: Code Quality
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+env:
+  GO_VERSION: '1.21'
+
+jobs:
+  # Code Review Comments
+  reviewdog:
+    name: ReviewDog
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: ReviewDog - golangci-lint
+        uses: reviewdog/action-golangci-lint@v2
+        with:
+          go_version: ${{ env.GO_VERSION }}
+          golangci_lint_flags: "--config=.golangci.yml"
+          reporter: github-pr-review
+          fail_on_error: false
+
+  # Check for TODO/FIXME comments
+  todo-check:
+    name: TODO/FIXME Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Find TODOs
+        run: |
+          echo "## TODOs found in PR:" >> $GITHUB_STEP_SUMMARY
+          
+          # Find TODOs and FIXMEs
+          TODOS=$(git diff origin/main...HEAD | grep -E '^\+.*TODO|^\+.*FIXME' || true)
+          
+          if [ -z "$TODOS" ]; then
+            echo "✅ No new TODOs or FIXMEs added" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+            echo "$TODOS" >> $GITHUB_STEP_SUMMARY
+            echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
+            echo "⚠️ Please ensure TODOs are tracked in issues" >> $GITHUB_STEP_SUMMARY
+          fi
+
+  # Check for proper commit messages
+  commit-lint:
+    name: Commit Message Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate commit messages
+        run: |
+          echo "## Commit Message Validation" >> $GITHUB_STEP_SUMMARY
+          
+          # Get list of commits in this PR
+          COMMITS=$(git log origin/main..HEAD --pretty=format:"%s")
+          
+          # Check if commits follow conventional commits
+          INVALID=0
+          while IFS= read -r commit; do
+            if ! echo "$commit" | grep -qE '^(feat|fix|docs|style|refactor|test|chore|perf|ci|build|revert)(\(.+\))?: .+'; then
+              echo "❌ Invalid commit message: $commit" >> $GITHUB_STEP_SUMMARY
+              INVALID=1
+            fi
+          done <<< "$COMMITS"
+          
+          if [ $INVALID -eq 0 ]; then
+            echo "✅ All commits follow conventional commits format" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "Please use conventional commits format:" >> $GITHUB_STEP_SUMMARY
+            echo "- feat: new feature" >> $GITHUB_STEP_SUMMARY
+            echo "- fix: bug fix" >> $GITHUB_STEP_SUMMARY
+            echo "- docs: documentation changes" >> $GITHUB_STEP_SUMMARY
+            echo "- refactor: code refactoring" >> $GITHUB_STEP_SUMMARY
+            echo "- test: adding tests" >> $GITHUB_STEP_SUMMARY
+            echo "- chore: maintenance tasks" >> $GITHUB_STEP_SUMMARY
+          fi
+
+  # Test Coverage Check
+  coverage-check:
+    name: Coverage Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Run tests with coverage
+        run: |
+          go test ./test -coverprofile=coverage.out -covermode=atomic
+          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+          
+          echo "## Test Coverage: ${COVERAGE}%" >> $GITHUB_STEP_SUMMARY
+          
+          # Set minimum coverage threshold (70%)
+          THRESHOLD=70
+          if (( $(echo "$COVERAGE >= $THRESHOLD" | bc -l) )); then
+            echo "✅ Coverage meets threshold (${THRESHOLD}%)" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "❌ Coverage below threshold (${THRESHOLD}%)" >> $GITHUB_STEP_SUMMARY
+            exit 1
+          fi
+
+  # Check for Go module tidiness
+  mod-tidy:
+    name: Go Mod Tidy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Check go mod tidy
+        run: |
+          go mod tidy
+          
+          if [ -n "$(git status --porcelain go.mod go.sum)" ]; then
+            echo "❌ go.mod or go.sum needs to be updated" >> $GITHUB_STEP_SUMMARY
+            echo "Run 'go mod tidy' and commit the changes" >> $GITHUB_STEP_SUMMARY
+            git diff go.mod go.sum
+            exit 1
+          else
+            echo "✅ go.mod and go.sum are tidy" >> $GITHUB_STEP_SUMMARY
+          fi
