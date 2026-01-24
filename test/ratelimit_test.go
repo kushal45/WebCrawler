@@ -84,12 +84,12 @@ func TestRateLimiter_ContextCancellation(t *testing.T) {
 	err := rl.Wait(context.Background(), url)
 	require.NoError(t, err)
 
-	// Second request with cancelled context should fail
+	// Second request with canceled context should fail
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel() // Cancel immediately
 
 	err = rl.Wait(ctx, url)
-	assert.Error(t, err, "should fail on cancelled context")
+	assert.Error(t, err, "should fail on canceled context")
 	assert.Contains(t, err.Error(), "context canceled")
 }
 

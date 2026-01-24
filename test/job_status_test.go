@@ -90,16 +90,17 @@ func TestUpdateJobStatus_Activity(t *testing.T) {
 	env := testSuite.NewTestActivityEnvironment()
 
 	// Create mock storage and metadata adapters
-	storage, _ := storage.NewFileSystemAdapter("./test_data")
+	storageAdapter, err := storage.NewFileSystemAdapter("./test_data")
+	require.NoError(t, err)
 	metadata := &MockMetadataService{}
 
-	act := activities.NewActivities(storage, metadata)
+	act := activities.NewActivities(storageAdapter, metadata)
 
 	// Register the activity
 	env.RegisterActivity(act.UpdateJobStatus)
 
 	// Test UpdateJobStatus activity
-	_, err := env.ExecuteActivity(act.UpdateJobStatus, "test-job-123", "running")
+	_, err = env.ExecuteActivity(act.UpdateJobStatus, "test-job-123", "running")
 	require.NoError(t, err)
 
 	// Verify the mock was called correctly

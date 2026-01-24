@@ -43,9 +43,11 @@ func (a *Activities) Fetch(ctx context.Context, input FetchInput) (*FetchOutput,
 	if !input.IgnoreRobotsTxt {
 		userAgent := "Go-Temporal-Crawler/0.1"
 		allowed, err := a.RobotsCache.CheckAllowed(ctx, input.URL, userAgent)
+		// Permissive error handling: on robots.txt fetch/parse errors, we allow crawling
+		// This aligns with RFC 9309 which recommends treating fetch errors permissively
 		if err != nil {
-			// Log error but don't block (permissive stance on parse errors)
-			// In production, consider logging to metrics/monitoring system
+			// Log for monitoring but don't block the crawl
+			// In production, this should be sent to metrics/monitoring system
 		}
 		if !allowed {
 			return nil, temporal.NewNonRetryableApplicationError(

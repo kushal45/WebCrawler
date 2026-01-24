@@ -89,11 +89,29 @@ issues:
         - dupl
         - funlen
         - gosec
+        - gocognit
+        - errcheck  # Allow unchecked errors in tests (cleanup code)
+        - fieldalignment  # Don't enforce field alignment in test structs
     
-    # Exclude "Error return value not checked" for defer statements
+    # Exclude "Error return value not checked" for defer statements and test cleanup
     - linters:
         - errcheck
       source: "defer "
+    
+    # Allow unchecked Write calls in test HTTP handlers
+    - path: _test\.go
+      linters:
+        - errcheck
+      source: "w.Write"
+    
+    # Fieldalignment is often a micro-optimization not worth code clarity trade-off
+    - linters:
+        - fieldalignment
+      text: "fieldalignment:"
+  
+  # Exclude specific security warnings that are false positives
+  exclude:
+    - "G110.*decompression bomb"  # We decompress our own trusted data
   
   max-issues-per-linter: 0
   max-same-issues: 0

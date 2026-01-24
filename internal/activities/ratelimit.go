@@ -44,7 +44,7 @@ func NewRateLimiterWithConfig(requestsPerSecond float64, burstSize int) *RateLim
 //
 // Returns error if:
 // - URL is invalid/malformed
-// - Context is cancelled while waiting
+// - Context is canceled while waiting
 func (rl *RateLimiter) Wait(ctx context.Context, targetURL string) error {
 	u, err := url.Parse(targetURL)
 	if err != nil {

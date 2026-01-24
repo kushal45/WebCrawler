@@ -22,19 +22,19 @@ func CrawlWorkflow(ctx workflow.Context, job *model.CrawlJob) error {
 	ctx = workflow.WithActivityOptions(ctx, ao)
 	logger := workflow.GetLogger(ctx)
 
-	var activity_instance *activities.Activities // dummy for names
+	var activityInstance *activities.Activities // dummy for names
 
 	// 0. Register Job (Once)
 	// Only if this is the first run (not ContinueAsNew).
 	// For MVP without ContinueAsNew logic passed in input, we assume Register is safe to call idempotent-ly
 	// (PostgresAdapter.SaveJob uses ON CONFLICT DO UPDATE, so it is safe).
-	err := workflow.ExecuteActivity(ctx, activity_instance.RegisterJob, *job).Get(ctx, nil)
+	err := workflow.ExecuteActivity(ctx, activityInstance.RegisterJob, *job).Get(ctx, nil)
 	if err != nil {
 		return err
 	}
 
 	// 1. Update Status to "running"
-	err = workflow.ExecuteActivity(ctx, activity_instance.UpdateJobStatus, job.ID, "running").Get(ctx, nil)
+	err = workflow.ExecuteActivity(ctx, activityInstance.UpdateJobStatus, job.ID, "running").Get(ctx, nil)
 	if err != nil {
 		logger.Warn("Failed to update job status to running", "Error", err)
 		// Don't fail workflow if status update fails - continue crawling
@@ -43,7 +43,7 @@ func CrawlWorkflow(ctx workflow.Context, job *model.CrawlJob) error {
 	// Ensure we update final status on exit (completed or failed)
 	defer func() {
 		// Use a new context for the final status update
-		// This ensures it runs even if the main context is cancelled
+		// This ensures it runs even if the main context is canceled
 		newCtx, cancel := workflow.NewDisconnectedContext(ctx)
 		defer cancel()
 
@@ -52,7 +52,7 @@ func CrawlWorkflow(ctx workflow.Context, job *model.CrawlJob) error {
 			finalStatus = "failed"
 		}
 
-		updateErr := workflow.ExecuteActivity(newCtx, activity_instance.UpdateJobStatus, job.ID, finalStatus).Get(newCtx, nil)
+		updateErr := workflow.ExecuteActivity(newCtx, activityInstance.UpdateJobStatus, job.ID, finalStatus).Get(newCtx, nil)
 		if updateErr != nil {
 			logger.Error("Failed to update final job status", "Status", finalStatus, "Error", updateErr)
 		} else {
@@ -96,7 +96,7 @@ func CrawlWorkflow(ctx workflow.Context, job *model.CrawlJob) error {
 
 		// Deduplication (Global/DB)
 		var isVisitedGlobal bool
-		err = workflow.ExecuteActivity(ctx, activity_instance.CheckVisited, currentURL).Get(ctx, &isVisitedGlobal)
+		err = workflow.ExecuteActivity(ctx, activityInstance.CheckVisited, currentURL).Get(ctx, &isVisitedGlobal)
 		if err != nil {
 			logger.Error("CheckVisited failed", "Error", err)
 			continue // Skip on error? Or fail? Let's skip safely.
@@ -114,7 +114,7 @@ func CrawlWorkflow(ctx workflow.Context, job *model.CrawlJob) error {
 
 		// A. Fetch
 		var fetchOutput activities.FetchOutput
-		err = workflow.ExecuteActivity(ctx, activity_instance.Fetch, activities.FetchInput{
+		err = workflow.ExecuteActivity(ctx, activityInstance.Fetch, activities.FetchInput{
 			URL:             currentURL,
 			IgnoreRobotsTxt: job.IgnoreRobotsTxt,
 		}).Get(ctx, &fetchOutput)
@@ -126,7 +126,7 @@ func CrawlWorkflow(ctx workflow.Context, job *model.CrawlJob) error {
 
 		// B. Parse
 		var parseOutput activities.ParseOutput
-		err = workflow.ExecuteActivity(ctx, activity_instance.Parse, activities.ParseInput{URL: currentURL, Body: fetchOutput.Body}).Get(ctx, &parseOutput)
+		err = workflow.ExecuteActivity(ctx, activityInstance.Parse, activities.ParseInput{URL: currentURL, Body: fetchOutput.Body}).Get(ctx, &parseOutput)
 		if err != nil {
 			logger.Error("Parse failed", "URL", currentURL, "Error", err)
 			visited[currentURL] = true
@@ -142,7 +142,7 @@ func CrawlWorkflow(ctx workflow.Context, job *model.CrawlJob) error {
 			StatusCode: fetchOutput.StatusCode,
 			Links:      parseOutput.Links,
 		}
-		err = workflow.ExecuteActivity(ctx, activity_instance.Persist, persistInput).Get(ctx, nil)
+		err = workflow.ExecuteActivity(ctx, activityInstance.Persist, persistInput).Get(ctx, nil)
 		if err != nil {
 			logger.Error("Persist failed", "URL", currentURL, "Error", err)
 			// Don't continue, maybe try next URL
