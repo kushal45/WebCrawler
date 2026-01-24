@@ -1,0 +1,4 @@
+/bin
+worker.*
+starter.*
+/data/*

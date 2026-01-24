@@ -53,3 +53,12 @@ func (a *Activities) RegisterJob(ctx context.Context, job model.CrawlJob) error 
 	}
 	return nil
 }
+
+// UpdateJobStatus updates the status of an existing job.
+// Used to track job lifecycle: pending → running → completed → failed
+func (a *Activities) UpdateJobStatus(ctx context.Context, jobID string, status string) error {
+	if err := a.Metadata.UpdateJobStatus(ctx, jobID, status); err != nil {
+		return fmt.Errorf("failed to update job status to '%s': %w", status, err)
+	}
+	return nil
+}

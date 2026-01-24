@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"os"
+	"time"
 
 	"webCrawler/internal/core/model"
 	// Import pgx driver purely for side-effects (registration)
@@ -23,6 +24,13 @@ func NewPostgresAdapter(dsn string) (*PostgresAdapter, error) {
 		return nil, fmt.Errorf("failed to open db: %w", err)
 	}
 
+	// Configure connection pool for stability
+	db.SetMaxOpenConns(10)                  // Maximum connections
+	db.SetMaxIdleConns(5)                   // Keep 5 idle connections ready
+	db.SetConnMaxLifetime(30 * time.Minute) // Recycle connections every 30 min
+	db.SetConnMaxIdleTime(5 * time.Minute)  // Close idle connections after 5 min
+
+	// Verify connectivity
 	if err := db.Ping(); err != nil {
 		return nil, fmt.Errorf("failed to ping db: %w", err)
 	}
@@ -54,6 +62,27 @@ func (p *PostgresAdapter) SaveJob(ctx context.Context, job *model.CrawlJob) erro
 	return nil
 }
 
+// UpdateJobStatus updates the status of an existing job.
+// This is idempotent - safe to call multiple times with the same status.
+func (p *PostgresAdapter) UpdateJobStatus(ctx context.Context, jobID string, status string) error {
+	query := `UPDATE jobs SET status = $1 WHERE id = $2`
+	result, err := p.DB.ExecContext(ctx, query, status, jobID)
+	if err != nil {
+		return fmt.Errorf("failed to update job status: %w", err)
+	}
+
+	// Verify the job exists
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+	if rowsAffected == 0 {
+		return fmt.Errorf("job not found: %s", jobID)
+	}
+
+	return nil
+}
+
 func (p *PostgresAdapter) CheckVisited(ctx context.Context, url string) (bool, error) {
 	hash := generateHash(url)
 	var exists bool
@@ -61,8 +90,11 @@ func (p *PostgresAdapter) CheckVisited(ctx context.Context, url string) (bool, e
 
 	err := p.DB.QueryRowContext(ctx, query, hash).Scan(&exists)
 	if err != nil {
+		// Log error for debugging retry behavior
+		fmt.Printf("[CheckVisited] ERROR checking %s: %v\n", url, err)
 		return false, fmt.Errorf("failed to check visited: %w", err)
 	}
+	// fmt.Printf("[CheckVisited] %s -> %v\n", url, exists)
 	return exists, nil
 }
 
@@ -89,6 +121,16 @@ func (p *PostgresAdapter) SavePage(ctx context.Context, page *model.Page) error 
 		return fmt.Errorf("failed to save page: %w", err)
 	}
 	return nil
+}
+
+// Ping verifies database connectivity
+func (p *PostgresAdapter) Ping(ctx context.Context) error {
+	return p.DB.PingContext(ctx)
+}
+
+// Close closes the database connection pool
+func (p *PostgresAdapter) Close() error {
+	return p.DB.Close()
 }
 
 func generateHash(s string) string {

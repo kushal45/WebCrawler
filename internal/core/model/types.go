@@ -5,11 +5,12 @@ import "time"
 // CrawlJob represents a request to crawl a specific URL.
 // In Node/Python, this would be your main "Job" object or dictionary.
 type CrawlJob struct {
-	ID        string    `json:"id"`
-	SeedURL   string    `json:"seed_url"`
-	MaxDepth  int       `json:"max_depth"`
-	Status    string    `json:"status"` // "pending", "in_progress", "completed", "failed"
-	CreatedAt time.Time `json:"created_at"`
+	ID              string    `json:"id"`
+	SeedURL         string    `json:"seed_url"`
+	MaxDepth        int       `json:"max_depth"`
+	Status          string    `json:"status"`            // "pending", "in_progress", "completed", "failed"
+	IgnoreRobotsTxt bool      `json:"ignore_robots_txt"` // If true, skip robots.txt checks (for testing)
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 // Page represents a single visited webpage.

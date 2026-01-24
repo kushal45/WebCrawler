@@ -33,6 +33,33 @@ func CrawlWorkflow(ctx workflow.Context, job *model.CrawlJob) error {
 		return err
 	}
 
+	// 1. Update Status to "running"
+	err = workflow.ExecuteActivity(ctx, activity_instance.UpdateJobStatus, job.ID, "running").Get(ctx, nil)
+	if err != nil {
+		logger.Warn("Failed to update job status to running", "Error", err)
+		// Don't fail workflow if status update fails - continue crawling
+	}
+
+	// Ensure we update final status on exit (completed or failed)
+	defer func() {
+		// Use a new context for the final status update
+		// This ensures it runs even if the main context is cancelled
+		newCtx, cancel := workflow.NewDisconnectedContext(ctx)
+		defer cancel()
+
+		finalStatus := "completed"
+		if err != nil {
+			finalStatus = "failed"
+		}
+
+		updateErr := workflow.ExecuteActivity(newCtx, activity_instance.UpdateJobStatus, job.ID, finalStatus).Get(newCtx, nil)
+		if updateErr != nil {
+			logger.Error("Failed to update final job status", "Status", finalStatus, "Error", updateErr)
+		} else {
+			logger.Info("Job status updated", "FinalStatus", finalStatus)
+		}
+	}()
+
 	// ----------------------------------------------------
 	// BFS Implementation
 	// ----------------------------------------------------
@@ -87,7 +114,10 @@ func CrawlWorkflow(ctx workflow.Context, job *model.CrawlJob) error {
 
 		// A. Fetch
 		var fetchOutput activities.FetchOutput
-		err = workflow.ExecuteActivity(ctx, activity_instance.Fetch, activities.FetchInput{URL: currentURL}).Get(ctx, &fetchOutput)
+		err = workflow.ExecuteActivity(ctx, activity_instance.Fetch, activities.FetchInput{
+			URL:             currentURL,
+			IgnoreRobotsTxt: job.IgnoreRobotsTxt,
+		}).Get(ctx, &fetchOutput)
 		if err != nil {
 			logger.Error("Fetch failed", "URL", currentURL, "Error", err)
 			visited[currentURL] = true // Mark visited so we don't retry immediately in this loop

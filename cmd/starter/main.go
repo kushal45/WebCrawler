@@ -15,9 +15,17 @@ import (
 func main() {
 	var url string
 	var depth int
+	var ignoreRobots bool
 	flag.StringVar(&url, "url", "https://example.com", "URL to crawl")
 	flag.IntVar(&depth, "depth", 2, "Max depth for recursion")
+	flag.BoolVar(&ignoreRobots, "ignore-robots", false, "Ignore robots.txt (use responsibly!)")
 	flag.Parse()
+
+	// Warn if ignoring robots.txt
+	if ignoreRobots {
+		log.Println("⚠️  WARNING: Ignoring robots.txt! Use this responsibly and only for testing.")
+		log.Println("⚠️  This may violate site policies and could result in IP blocking.")
+	}
 
 	// 1. Connect to Temporal
 	c, err := client.Dial(client.Options{
@@ -38,11 +46,12 @@ func main() {
 	randomID := "123e4567-e89b-12d3-a456-42661417" + time.Now().Format("0405")
 
 	job := &model.CrawlJob{
-		ID:        randomID,
-		SeedURL:   url,
-		MaxDepth:  depth,
-		Status:    "pending",
-		CreatedAt: time.Now(),
+		ID:              randomID,
+		SeedURL:         url,
+		MaxDepth:        depth,
+		Status:          "pending",
+		IgnoreRobotsTxt: ignoreRobots,
+		CreatedAt:       time.Now(),
 	}
 
 	// 2. Start Workflow

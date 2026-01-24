@@ -11,7 +11,7 @@ import (
 type StorageService interface {
 	// Save stores the raw content and returns the path/ID where it was saved.
 	Save(ctx context.Context, filename string, data []byte) (string, error)
-	
+
 	// Get retrieves the content.
 	Get(ctx context.Context, path string) ([]byte, error)
 }
@@ -20,10 +20,14 @@ type StorageService interface {
 type MetadataService interface {
 	// SaveJob saves the job status.
 	SaveJob(ctx context.Context, job *model.CrawlJob) error
-	
+
+	// UpdateJobStatus updates the status of an existing job.
+	// Used to track lifecycle: pending → running → completed/failed
+	UpdateJobStatus(ctx context.Context, jobID string, status string) error
+
 	// CheckVisited checks if a URL has already been visited (for deduplication).
 	CheckVisited(ctx context.Context, url string) (bool, error)
-	
+
 	// SavePage records a visited page.
 	SavePage(ctx context.Context, page *model.Page) error
 }

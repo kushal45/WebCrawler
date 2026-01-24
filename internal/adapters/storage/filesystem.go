@@ -1,49 +1,100 @@
 package storage
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // FileSystemAdapter implements ports.StorageService using the local disk.
-// CAPABILITY: Cheap, simple, inspectable storage for MVP.
+// Features: gzip compression for HTML files to save ~70-80% disk space.
 type FileSystemAdapter struct {
 	BasePath string
 }
 
 // NewFileSystemAdapter creates the adapter and ensures the directory exists.
 func NewFileSystemAdapter(basePath string) (*FileSystemAdapter, error) {
-	// 1. "mkdir -p" logic to ensure we have a place to write.
+	// mkdir -p logic to ensure we have a place to write
 	if err := os.MkdirAll(basePath, 0755); err != nil {
 		return nil, fmt.Errorf("failed to create storage directory %s: %w", basePath, err)
 	}
 	return &FileSystemAdapter{BasePath: basePath}, nil
 }
 
-// Save writes the data to a file and returns the relative path.
-// Note: We ignore the context here because os.WriteFile doesn't support it,
-// but we keep the signature matching the Interface for future S3 compatibility.
+// Save writes the data to a file with gzip compression and returns the relative path.
+// The filename will have .gz appended automatically.
 func (fs *FileSystemAdapter) Save(ctx context.Context, filename string, data []byte) (string, error) {
-	fullPath := filepath.Join(fs.BasePath, filename)
-
-	// 2. Write the file (0644 = readable by user/group, writable by user)
-	if err := os.WriteFile(fullPath, data, 0644); err != nil {
-		return "", fmt.Errorf("failed to write file %s: %w", filename, err)
+	// Add .gz extension if not present
+	if !strings.HasSuffix(filename, ".gz") {
+		filename = filename + ".gz"
 	}
 
-	// 3. Return the ID/Path. In a real blob store, this might be an S3 Key.
+	fullPath := filepath.Join(fs.BasePath, filename)
+
+	// Create file
+	file, err := os.Create(fullPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to create file %s: %w", filename, err)
+	}
+	defer file.Close()
+
+	// Wrap in gzip writer
+	gzipWriter := gzip.NewWriter(file)
+	defer gzipWriter.Close()
+
+	// Write compressed data
+	_, err = gzipWriter.Write(data)
+	if err != nil {
+		return "", fmt.Errorf("failed to write compressed data to %s: %w", filename, err)
+	}
+
+	// Flush to ensure all data is written
+	if err := gzipWriter.Flush(); err != nil {
+		return "", fmt.Errorf("failed to flush gzip writer for %s: %w", filename, err)
+	}
+
 	return filename, nil
 }
 
-// Get reads the file back.
+// Get reads and decompresses the file.
+// Automatically handles both compressed (.gz) and uncompressed files for backwards compatibility.
 func (fs *FileSystemAdapter) Get(ctx context.Context, path string) ([]byte, error) {
 	fullPath := filepath.Join(fs.BasePath, path)
 
-	data, err := os.ReadFile(fullPath)
+	file, err := os.Open(fullPath)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open file %s: %w", fullPath, err)
+	}
+	defer file.Close()
+
+	// Check if file is gzipped
+	if strings.HasSuffix(path, ".gz") {
+		// Decompress
+		gzipReader, err := gzip.NewReader(file)
+		if err != nil {
+			return nil, fmt.Errorf("failed to create gzip reader for %s: %w", fullPath, err)
+		}
+		defer gzipReader.Close()
+
+		var buf bytes.Buffer
+		_, err = io.Copy(&buf, gzipReader)
+		if err != nil {
+			return nil, fmt.Errorf("failed to decompress %s: %w", fullPath, err)
+		}
+
+		return buf.Bytes(), nil
+	}
+
+	// Read uncompressed file (backwards compatibility)
+	data, err := io.ReadAll(file)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read file %s: %w", fullPath, err)
 	}
+
 	return data, nil
 }
